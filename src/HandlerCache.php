@@ -324,6 +324,8 @@ final class HandlerCache
 
     private function patchFor(string $type, ?array $index): Patch
     {
+        // The scan is what sets the stamp the index is kept under.
+        $this->signature($type);
         $class = self::TYPES[$type]['class'];
         $files = fn () => $this->filesOf($type);
         return $index === null

@@ -152,6 +152,14 @@ if (!class_exists(GenerationErrorHandler::class, false)) {
     }
 }
 
+if (!class_exists(ModulePathExtractor::class, false)) {
+    final class ModulePathExtractor
+    {
+        /** @var array<string, string> */
+        private array $testModulePaths = [];
+    }
+}
+
 if (!class_exists(ModuleResolver::class, false)) {
     /** Same shape as MFTF's: the instance is asked only while nothing has set the list. */
     final class ModuleResolver
@@ -196,6 +204,26 @@ if (!class_exists(ObjectManagerFactory::class, false)) {
         public function configure(array $configuration): void
         {
             $this->appMode = $configuration[Config\ValidationState::class]['arguments']['appMode'];
+        }
+
+        /** A reader that finds no files, so an index can be made of none. */
+        public function create(string $class): object
+        {
+            return new class {
+                private string $fileName = '';
+                private string $defaultScope = '';
+                private object $fileResolver;
+
+                public function __construct()
+                {
+                    $this->fileResolver = new class {
+                        public function get(string $fileName, string $scope): \ArrayIterator
+                        {
+                            return new \ArrayIterator([]);
+                        }
+                    };
+                }
+            };
         }
     }
 }
