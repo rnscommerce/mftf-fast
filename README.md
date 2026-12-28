@@ -103,6 +103,12 @@ The `Test/Mftf` folders under `vendor` are found once and kept until
 `vendor/composer/installed.json` or a package folder changes; one made by hand
 deeper inside an installed package is not seen until then.
 
+MFTF's own list of which folder each enabled module keeps its tests in is kept
+beside the snapshots, so a run that has to read some of the XML again does not
+also walk `vendor` for it. It is made again when a module is switched on, off,
+added, removed or moved in the order of `app/etc/config.php`, or when Composer
+installs something.
+
 By default MFTF asks the instance which modules are on, and the key reads
 `app/etc/config.php`. Where `MAGENTO_BASE_URL` is an instance installed
 somewhere else, run `cache:clear` after switching a module on or off there.

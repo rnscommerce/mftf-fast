@@ -169,6 +169,12 @@ if (!class_exists(ModuleResolver::class, false)) {
         /** @var list<string>|null */
         protected $enabledModules = null;
 
+        /** @var list<string>|null */
+        protected $enabledModulePaths = null;
+
+        /** @var array<string, string>|null */
+        protected $enabledModuleNameAndPaths = null;
+
         public static function getInstance(): self
         {
             return self::$instance ??= new self();

@@ -88,6 +88,9 @@ final class HandlerCache
     /** @var array<string, list<string>> each type's scan lines: path, mtime, size */
     private array $lines = [];
     private string $stamp = '';
+    /** @var list<string> every Test/Mftf folder the scan found in the instance */
+    private array $mftfDirs = [];
+    private ?ModulePaths $paths = null;
     /** @var array<string, Patch> the types restored stale, to be patched rather than rebuilt */
     private array $patches = [];
 
@@ -200,6 +203,11 @@ final class HandlerCache
                 @unlink($file);
             }
         }
+        try {
+            $this->modulePaths()?->restore();
+        } catch (Throwable $e) {
+            // MFTF works them out itself.
+        }
         return $restored;
     }
 
@@ -266,7 +274,29 @@ final class HandlerCache
                 // Caching is an optimisation; never let it break a generation run.
             }
         }
+        try {
+            $this->modulePaths()?->persist();
+        } catch (Throwable $e) {
+            // The next run works them out again.
+        }
         return $saved;
+    }
+
+    /** Null where nothing says which modules are on, so nothing would say when that changed. */
+    private function modulePaths(): ?ModulePaths
+    {
+        $enabled = $this->moduleState()->enabled();
+        if ($enabled === [] && !$this->force) {
+            return null;
+        }
+        if ($this->paths === null) {
+            $this->signature('test');
+            $this->paths = new ModulePaths(
+                $this->file('modulepaths'),
+                ModulePaths::key($this->stamp, $enabled, $this->mftfDirs, $this->magentoRoot(), $this->root)
+            );
+        }
+        return $this->paths;
     }
 
     /**
@@ -639,6 +669,7 @@ final class HandlerCache
         foreach ($roots as $root) {
             array_push($dirs, ...$this->mftfDirs($root));
         }
+        $this->mftfDirs = $dirs;
         $lines = match (true) {
             $dirs === [] => [],
             self::WINDOWS => self::xmlFiles($dirs),
