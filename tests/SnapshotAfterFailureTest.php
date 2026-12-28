@@ -75,6 +75,15 @@ final class SnapshotAfterFailureTest extends TestCase
         self::assertSame('a previously good snapshot', file_get_contents($this->snapshot()));
     }
 
+    public function testASnapshotBuiltWithNoneOnDiskIsKeptUnderTheStampAnEditIsPatchedBy(): void
+    {
+        $this->generate();
+        $raw = (string) file_get_contents($this->snapshot());
+        $blob = str_starts_with($raw, "\x00ig") ? igbinary_unserialize(substr($raw, 3)) : unserialize($raw);
+
+        self::assertNotSame('', $blob['index']['stamp']);
+    }
+
     /** @return array{0:int,1:string} exit code and stderr */
     private function generate(string $args = ''): array
     {
