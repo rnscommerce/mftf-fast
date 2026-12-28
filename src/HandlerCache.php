@@ -750,12 +750,14 @@ final class HandlerCache
         //
         // A snapshot read without the schema may hold what a run that checks it
         // would have refused, so neither serves the other.
+        // 4.19 never checked it and always read config.php, so with both settings on
+        // the key is the one 4.19 wrote, and its snapshots still serve.
         $stamp = self::FORMAT . '|' . PHP_VERSION . '|' . $this->frameworkVersion()
             . '|bp=' . (string) getenv('MAGENTO_BP')
             . '|mods=' . $this->enabledModules()
             . '|force=' . ($this->force ? '1' : '0')
-            . '|schema=' . (self::skipsSchema() ? 'skipped' : 'checked')
-            . '|from=' . (self::readsModulesFromConfig() ? 'config' : 'instance');
+            . (self::skipsSchema() ? '' : '|schema=checked')
+            . (self::readsModulesFromConfig() ? '' : '|from=instance');
         // A suite's include and exclude groups are turned into test names when
         // it is parsed, so a test gaining or losing a group changes the suite.
         $buckets['suite'] = array_merge($buckets['suite'], $buckets['test']);
