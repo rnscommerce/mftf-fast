@@ -58,8 +58,8 @@ Set `MFTF_FAST_QUIET=1` to silence the one line it prints to stderr about
 what it restored and what it snapshotted.
 
 Run it from inside the project: it finds the project by walking up from the
-working directory to the first folder that holds `dev/tests/acceptance` and
-`vendor`.
+working directory to the first folder that holds `dev/tests/acceptance`. To run
+it from elsewhere, set `MFTF_FAST_WORKSPACE` to the project's folder.
 
 ## What makes a snapshot stale
 
