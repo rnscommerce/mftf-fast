@@ -201,19 +201,6 @@ $t = microtime(true);
 $saved = $code === 0 || $output?->generationFinished ? $cache->persist($restored) : [];
 
 if ($verbose) {
-    // A type refused here is one that will be re-parsed on every future run,
-    // and the reason is worth knowing.
-    foreach ($cache->incomplete() as $type => $missing) {
-        fwrite(STDERR, sprintf(
-            "[mftf-fast] not caching %s: the corpus declares %d it never loaded (%s%s).\n"
-            . "            Generation ran without --force, or a module is disabled on the instance.\n",
-            $type,
-            count($missing),
-            implode(', ', array_slice($missing, 0, 3)),
-            count($missing) > 3 ? ', …' : ''
-        ));
-    }
-
     $parts = [];
     if ($restored !== []) {
         $parts[] = sprintf('restored %s in %.2fs', implode('+', $restored), $restoreTime);

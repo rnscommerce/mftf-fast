@@ -103,9 +103,9 @@ The `Test/Mftf` folders under `vendor` are found once and kept until
 `vendor/composer/installed.json` or a package folder changes; one made by hand
 deeper inside an installed package is not seen until then.
 
-A handler that loaded less than the XML declares is not snapshotted, and the
-line on stderr says which and what was missing. It happens when a run without
-`--force` meets an installation with a module switched off.
+By default MFTF asks the instance which modules are on, and the key reads
+`app/etc/config.php`. Where `MAGENTO_BASE_URL` is an instance installed
+somewhere else, run `cache:clear` after switching a module on or off there.
 
 Snapshots are written with igbinary when the extension is there, and with
 `serialize` when it is not. igbinary is worth installing: it stores the test
