@@ -172,6 +172,30 @@ final class Patch
         return ['changed' => count($changed) + count($removed), 'names' => $read['names']];
     }
 
+    /**
+     * Reads again every name the files declare and the handler no longer holds,
+     * but for those named, which MFTF could not read. MFTF drops a test it
+     * fails to generate from its handler, and the next run has to fail on it too.
+     *
+     * @param list<string> $unreadable
+     */
+    public function putBack(array $unreadable): void
+    {
+        $property = self::KINDS[$this->type]['property'];
+        $live = Closure::bind(fn () => $this->$property, $this->handlerClass::getInstance(), $this->handlerClass)();
+        $gone = array_diff_key($this->index()['names'], $live, array_flip($unreadable));
+        if ($gone === []) {
+            return;
+        }
+        $this->read($this->index, array_map(static fn () => true, $gone), $this->index['names'], [], []);
+        $this->unvalidated = [];
+        $this->reorder = true;
+        $rank = $this->order();
+        Closure::bind(function () use ($rank, $property) {
+            uksort($this->$property, static fn ($a, $b) => ($rank[$a] ?? PHP_INT_MAX) <=> ($rank[$b] ?? PHP_INT_MAX));
+        }, $this->handlerClass::getInstance(), $this->handlerClass)();
+    }
+
     /** Runs the schema checks the patch put off; false when one fails, and the patch must not be kept. */
     public function validate(): bool
     {

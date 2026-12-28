@@ -177,6 +177,14 @@ try {
     $application->setName('MFTF CLI (cached handlers)');
     $application->setVersion($version);
     foreach ((new \Magento\FunctionalTestingFramework\Console\CommandList())->getCommands() as $command) {
+        // Raised as generation starts, so a command that does not generate says nothing of them.
+        if (in_array($command->getName(), ['generate:tests', 'generate:suite'], true)) {
+            $execute = new \ReflectionMethod($command, 'execute');
+            $command->setCode(static function ($input, $output) use ($cache, $command, $execute): int {
+                $cache->raiseBuildErrors();
+                return (int) $execute->invoke($command, $input, $output);
+            });
+        }
         $application->add($command);
     }
     $application->setAutoExit(false);
