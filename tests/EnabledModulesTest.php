@@ -8,11 +8,14 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * MFTF asks the running instance which modules are on, through an admin
- * token; the Magento folder's app/etc/config.php answers instead, so nothing
- * that reads the corpus needs the instance or its credentials.
+ * token. With MFTF_FAST_MODULES_FROM_CONFIG=1 the Magento folder's
+ * app/etc/config.php answers instead, so nothing that reads the corpus needs
+ * the instance or its credentials.
  */
 final class EnabledModulesTest extends TestCase
 {
+    private const FROM_CONFIG = 'MFTF_FAST_MODULES_FROM_CONFIG=1';
+
     private string $root;
 
     protected function setUp(): void
@@ -28,11 +31,21 @@ final class EnabledModulesTest extends TestCase
         exec('rm -rf ' . escapeshellarg($this->root));
     }
 
+    public function testTheInstanceIsAskedUnlessTheConfigIsChosen(): void
+    {
+        $this->modules(['Magento_Backend' => 1]);
+
+        [$code, $out] = $this->fast('modules:enabled', $this->magentoBp());
+
+        self::assertSame(1, $code);
+        self::assertStringContainsString('Cannot retrieve API token', $out);
+    }
+
     public function testTheMagentoFolderSaysWhichModulesAreOn(): void
     {
         $this->modules(['Magento_Backend' => 1, 'Magento_AdminAnalytics' => 0, 'Magento_TwoFactorAuth' => 1]);
 
-        [$code, $out] = $this->fast('modules:enabled', $this->magentoBp());
+        [$code, $out] = $this->fast('modules:enabled', $this->magentoBp() . ' ' . self::FROM_CONFIG);
 
         self::assertSame(0, $code, $out);
         self::assertSame('Magento_Backend,Magento_TwoFactorAuth', trim($out));
@@ -40,7 +53,7 @@ final class EnabledModulesTest extends TestCase
 
     public function testAMagentoFolderWithoutConfigLeavesTheInstanceToBeAsked(): void
     {
-        [$code, $out] = $this->fast('modules:enabled', $this->magentoBp());
+        [$code, $out] = $this->fast('modules:enabled', $this->magentoBp() . ' ' . self::FROM_CONFIG);
 
         self::assertSame(1, $code);
         self::assertStringContainsString('Cannot retrieve API token', $out);
@@ -64,6 +77,15 @@ final class EnabledModulesTest extends TestCase
         self::assertSame('yes', $this->testSnapshotValidity());
 
         self::assertSame('STALE', $this->testSnapshotValidity('MODULE_ALLOWLIST=Magento_AdminNotification'));
+    }
+
+    public function testASnapshotReadFromTheConfigIsStaleToARunThatAsksTheInstance(): void
+    {
+        $this->modules(['Magento_Backend' => 1]);
+        $this->fast('generate:tests', $this->magentoBp() . ' ' . self::FROM_CONFIG);
+
+        self::assertSame('yes', $this->testSnapshotValidity(self::FROM_CONFIG));
+        self::assertSame('STALE', $this->testSnapshotValidity());
     }
 
     /** @param array<string,int> $modules */

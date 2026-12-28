@@ -113,6 +113,18 @@ final class HandlerCache
      */
     private bool $force;
 
+    /** Whether MFTF_FAST_SKIP_SCHEMA=1 lets a file that fails its schema be read all the same. */
+    public static function skipsSchema(): bool
+    {
+        return getenv('MFTF_FAST_SKIP_SCHEMA') === '1';
+    }
+
+    /** Whether MFTF_FAST_MODULES_FROM_CONFIG=1 has app/etc/config.php say which modules are on, not the instance. */
+    public static function readsModulesFromConfig(): bool
+    {
+        return getenv('MFTF_FAST_MODULES_FROM_CONFIG') === '1';
+    }
+
     public function __construct(string $projectRoot, bool $force = false)
     {
         $this->root = rtrim($projectRoot, '/');
@@ -198,7 +210,7 @@ final class HandlerCache
      * Snapshot any handler that got built this run and is not already cached.
      * Uninitialised handlers are skipped.
      *
-     * $clean says nothing has been generated or described from these handlers
+     * $clean says nothing has been generated from or looked up in these handlers
      * since they were read from the files, so the snapshot holds what the files
      * say and no more. Only such a snapshot is patched or kept by cache:warm.
      */
@@ -374,8 +386,8 @@ final class HandlerCache
     }
 
     /**
-     * Each test is kept encoded on its own, so describing one decodes only it.
-     * Restored for describing, the tests stay encoded here until asked for.
+     * Each test is kept encoded on its own, so reading one decodes only it.
+     * Restored patchable, the tests stay encoded here until asked for.
      */
     private ?array $packedTests = null;
 
@@ -735,10 +747,15 @@ final class HandlerCache
         // taken without it is missing every disabled module's sections. Serve
         // that to a --force run and a reference the XML plainly declares
         // cannot be resolved.
+        //
+        // A snapshot read without the schema may hold what a run that checks it
+        // would have refused, so neither serves the other.
         $stamp = self::FORMAT . '|' . PHP_VERSION . '|' . $this->frameworkVersion()
             . '|bp=' . (string) getenv('MAGENTO_BP')
             . '|mods=' . $this->enabledModules()
-            . '|force=' . ($this->force ? '1' : '0');
+            . '|force=' . ($this->force ? '1' : '0')
+            . '|schema=' . (self::skipsSchema() ? 'skipped' : 'checked')
+            . '|from=' . (self::readsModulesFromConfig() ? 'config' : 'instance');
         // A suite's include and exclude groups are turned into test names when
         // it is parsed, so a test gaining or losing a group changes the suite.
         $buckets['suite'] = array_merge($buckets['suite'], $buckets['test']);
