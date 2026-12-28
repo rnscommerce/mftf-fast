@@ -3,8 +3,8 @@
 declare(strict_types=1);
 
 // MFTF is supplied by the project under test, not by this package, so the test
-// suite stands in the two classes bin/mftf-fast needs: the command list, and the
-// one handler the fake command builds. Guarded so a real install always wins.
+// suite stands in the classes bin/mftf-fast needs: the command list, the one
+// handler the fake command builds, and what it configures. Guarded so a real install always wins.
 
 namespace Magento\FunctionalTestingFramework\Test\Handlers;
 
@@ -69,8 +69,32 @@ if (!class_exists(ModuleResolver::class, false)) {
     }
 }
 
+namespace Magento\FunctionalTestingFramework;
+
+if (!class_exists(ObjectManagerFactory::class, false)) {
+    /** Keeps what it is configured with, over MFTF's own di.xml, which sets appMode to developer. */
+    final class ObjectManagerFactory
+    {
+        private static ?self $instance = null;
+
+        public string $appMode = 'developer';
+
+        public static function getObjectManager(): self
+        {
+            return self::$instance ??= new self();
+        }
+
+        /** @param array<string, array{arguments: array{appMode: string}}> $configuration */
+        public function configure(array $configuration): void
+        {
+            $this->appMode = $configuration[Config\ValidationState::class]['arguments']['appMode'];
+        }
+    }
+}
+
 namespace Magento\FunctionalTestingFramework\Console;
 
+use Magento\FunctionalTestingFramework\ObjectManagerFactory;
 use Magento\FunctionalTestingFramework\Test\Handlers\TestObjectHandler;
 use Magento\FunctionalTestingFramework\Util\ModuleResolver;
 use Symfony\Component\Console\Command\Command;
@@ -109,7 +133,14 @@ if (!class_exists(CommandList::class, false)) {
                     return Command::SUCCESS;
                 }
             };
-            return [$generate, $modules];
+            $appMode = new class ('app:mode') extends Command {
+                protected function execute(InputInterface $input, OutputInterface $output): int
+                {
+                    $output->writeln(ObjectManagerFactory::getObjectManager()->appMode);
+                    return Command::SUCCESS;
+                }
+            };
+            return [$generate, $modules, $appMode];
         }
     }
 }
