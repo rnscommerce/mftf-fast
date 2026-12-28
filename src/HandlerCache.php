@@ -99,6 +99,8 @@ final class HandlerCache
 
     /** @var array<string, true> the types restored stale from a snapshot some run may have resolved into */
     private array $resolved = [];
+    /** @var array<string, list<array{0:string,1:string,2:string,3:bool}>> what was raised as each restored type was built */
+    private array $errors = [];
     /** Types refused at save because the load they came from was partial. */
     private array $incomplete = [];
     /**
@@ -167,6 +169,7 @@ final class HandlerCache
      */
     public function restore(bool $patchable = false, array $skip = [], bool $cleanOnly = false): array
     {
+        BuildErrors::watch(array_column(self::TYPES, 'class'));
         $restored = [];
         foreach (self::TYPES as $type => $spec) {
             if (in_array($type, $skip, true)) {
@@ -190,6 +193,7 @@ final class HandlerCache
                     if ($patchable && Patch::patchable($type) && ($blob['index']['stamp'] ?? null) === $this->stamp) {
                         $this->inject($spec['class'], $type === 'test' ? $this->unpackTests($blob['state'], true) : $blob['state']);
                         $this->patches[$type] = $this->patchFor($type, $blob['index']);
+                        $this->errors[$type] = $blob['errors'] ?? [];
                         if (!$clean) {
                             $this->resolved[$type] = true;
                         }
@@ -197,6 +201,7 @@ final class HandlerCache
                     continue;
                 }
                 $this->inject($spec['class'], $type === 'test' ? $this->unpackTests($blob['state'], $patchable) : $blob['state']);
+                $this->errors[$type] = $blob['errors'] ?? [];
                 $restored[] = $type;
             } catch (Throwable $e) {
                 // A stale or shape-changed blob must never be trusted - drop it and rebuild.
@@ -226,6 +231,23 @@ final class HandlerCache
                 if ($obj === null) {
                     continue;
                 }
+                // Titles tests share are read off the tests themselves.
+                $errors = array_merge($this->errors[$type] ?? [], array_values(array_filter(
+                    BuildErrors::of($spec['class']),
+                    static fn (array $error) => $type !== 'test' || $error[3] !== true
+                )));
+                $index = null;
+                if (Patch::patchable($type)) {
+                    $patch = $this->patches[$type] ?? $this->patchFor($type, null);
+                    try {
+                        $index = $patch->index();
+                    } catch (Throwable $e) {
+                        // Without an index the snapshot is still good; a later change rebuilds it whole.
+                    }
+                    if ($type === 'test' && $index !== null && $this->packedTests === null) {
+                        $patch->putBack(array_column($errors, 1));
+                    }
+                }
                 $state = $this->capture($spec['class'], $obj);
                 if ($type === 'test') {
                     $state['tests'] = $this->packTests($state['tests']);
@@ -247,13 +269,10 @@ final class HandlerCache
                     'sig' => $this->signature($type),
                     'state' => $state,
                     'clean' => $clean && !isset($this->resolved[$type]),
+                    'errors' => $errors,
                 ];
-                if (Patch::patchable($type)) {
-                    try {
-                        $blob['index'] = ($this->patches[$type] ?? $this->patchFor($type, null))->index();
-                    } catch (Throwable $e) {
-                        // Without an index the snapshot is still good; a later change rebuilds it whole.
-                    }
+                if ($index !== null) {
+                    $blob['index'] = $index;
                 }
                 if (!is_dir($this->dir) && !@mkdir($this->dir, 0775, true) && !is_dir($this->dir)) {
                     continue;
@@ -268,6 +287,27 @@ final class HandlerCache
             }
         }
         return $saved;
+    }
+
+    /**
+     * Raises again what MFTF raised as it built the restored handlers, for a run
+     * about to generate from them. MFTF looks for shared titles only in its
+     * generation phase, which run:test does not generate in.
+     */
+    public function raiseBuildErrors(): void
+    {
+        $errors = array_merge(...array_values($this->errors));
+        $testsRestored = isset($this->errors['test']);
+        $this->errors = [];
+        $config = \Magento\FunctionalTestingFramework\Config\MftfApplicationConfig::class;
+        $handler = self::TYPES['test']['class'];
+        // No configuration yet means the generating command is about to make its own.
+        $made = \Closure::bind(static fn () => $config::$MFTF_APPLICATION_CONTEXT, null, $config)();
+        if ($testsRestored && ($made === null || $made->getPhase() === $config::GENERATION_PHASE)) {
+            $tests = \Closure::bind(fn () => $this->tests, $handler::getInstance(), $handler)();
+            $errors = array_merge(BuildErrors::sharedTitles($tests), $errors);
+        }
+        BuildErrors::raise($errors);
     }
 
     /** @return array<string, string> path => "mtime\tsize" for every file of a type */
@@ -311,6 +351,10 @@ final class HandlerCache
             }
             $done['changed'] += $result['changed'];
             $done['names'] += count($result['names']);
+            $this->errors[$type] = array_values(array_filter(
+                $this->errors[$type] ?? [],
+                static fn (array $error) => !array_key_exists($error[1], $result['names'])
+            ));
             if ($type === 'test' && $this->packedTests !== null) {
                 foreach ($result['names'] as $name => $declared) {
                     if ($declared) {
@@ -381,7 +425,7 @@ final class HandlerCache
         if ($type === 'test') {
             $this->packedTests = null;
         }
-        unset($this->patches[$type]);
+        unset($this->patches[$type], $this->errors[$type]);
         $this->singletonProperty(new ReflectionClass(self::TYPES[$type]['class']))->setValue(null, null);
     }
 

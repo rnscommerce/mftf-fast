@@ -68,10 +68,14 @@ it from elsewhere, set `MFTF_FAST_WORKSPACE` to the project's folder.
 ## Where it differs from MFTF
 
 Errors MFTF raises while it parses and then carries on from, such as two tests
-sharing a test case id, are reported by the run that parsed and not by the runs
-that restore. MFTF exits with 1 over them every time; a run that restores exits
-with 0. Run `cache:clear` first where the exit code has to say so, or use
-`vendor/bin/mftf`.
+sharing a title, are kept with the snapshot. A run that restores reports them,
+writes them to `mftf.log` and exits with 1, as MFTF does.
+
+Notices that never change the exit code, such as deprecations and naming
+violations, are reported only by the run that parsed.
+
+A snapshot 5.0.0 saved does not hold every one of those errors. Run
+`cache:clear` once after updating from it.
 
 ## What makes a snapshot stale
 
