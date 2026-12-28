@@ -56,32 +56,26 @@ final class HandlerCache
         'actiongroup' => [
             'class' => \Magento\FunctionalTestingFramework\Test\Handlers\ActionGroupObjectHandler::class,
             'dir' => 'ActionGroup',
-            'declares' => 'actionGroup',
         ],
         'section' => [
             'class' => \Magento\FunctionalTestingFramework\Page\Handlers\SectionObjectHandler::class,
             'dir' => 'Section',
-            'declares' => 'section',
         ],
         'page' => [
             'class' => \Magento\FunctionalTestingFramework\Page\Handlers\PageObjectHandler::class,
             'dir' => 'Page',
-            'declares' => 'page',
         ],
         'data' => [
             'class' => \Magento\FunctionalTestingFramework\DataGenerator\Handlers\DataObjectHandler::class,
             'dir' => 'Data',
-            'declares' => 'entity',
         ],
         'test' => [
             'class' => \Magento\FunctionalTestingFramework\Test\Handlers\TestObjectHandler::class,
             'dir' => 'Test',
-            'declares' => 'test',
         ],
         'suite' => [
             'class' => \Magento\FunctionalTestingFramework\Suite\Handlers\SuiteObjectHandler::class,
             'dir' => 'Suite',
-            'declares' => 'suite',
         ],
     ];
 
@@ -101,8 +95,6 @@ final class HandlerCache
     private array $resolved = [];
     /** @var array<string, list<array{0:string,1:string,2:string,3:bool}>> what was raised as each restored type was built */
     private array $errors = [];
-    /** Types refused at save because the load they came from was partial. */
-    private array $incomplete = [];
     /**
      * Whether this generation was asked to ignore which modules are enabled.
      *
@@ -251,18 +243,6 @@ final class HandlerCache
                 $state = $this->capture($spec['class'], $obj);
                 if ($type === 'test') {
                     $state['tests'] = $this->packTests($state['tests']);
-                }
-
-                // The signature describes the files on disk; the snapshot holds
-                // whatever MFTF actually loaded. Those differ whenever module
-                // filtering does - a handler built without --force omits every
-                // module the instance reports as disabled - and nothing about
-                // the files would ever say so. Caching that view once poisons
-                // every later run, so a partial load is simply not cached.
-                $missing = $this->missingFrom($type, $spec, $state);
-                if ($missing !== []) {
-                    $this->incomplete[$type] = $missing;
-                    continue;
                 }
 
                 $blob = [
@@ -607,91 +587,6 @@ final class HandlerCache
             ];
         }
         return $out;
-    }
-
-    /** @return array<string,list<string>> types refused at save, and what they lacked */
-    public function incomplete(): array
-    {
-        return $this->incomplete;
-    }
-
-    /**
-     * Names the corpus declares that this handler never loaded.
-     *
-     * Read straight out of the XML rather than trusted from the parse, so it
-     * catches exactly the case the file signature cannot see. Only ever run on
-     * the slow path, where the corpus has just been parsed anyway.
-     *
-     * @return list<string>
-     */
-    private function missingFrom(string $type, array $spec, array $state): array
-    {
-        $declared = $this->declaredNames($spec);
-        if ($declared === []) {
-            return [];
-        }
-
-        $loaded = [];
-        foreach ($state as $value) {
-            if (is_array($value)) {
-                $loaded += array_flip(array_keys($value));
-            }
-        }
-
-        $missing = [];
-        foreach ($declared as $name) {
-            if (!isset($loaded[$name])) {
-                $missing[] = $name;
-            }
-        }
-
-        return $missing;
-    }
-
-    /**
-     * Every name the corpus declares for this type that MFTF will actually load.
-     *
-     * A switched-off module's files sit in vendor exactly like everyone
-     * else's, but MFTF never reads them - so counting what they declare would
-     * make a complete snapshot look like it had lost something, and nothing
-     * would ever cache again. Under --force it does read them, and then not
-     * counting them is the hole: a snapshot short by exactly those names
-     * passes the gate and is served to a run that needs them.
-     *
-     * @return list<string>
-     */
-    private function declaredNames(array $spec): array
-    {
-        $roots = array_filter([$this->root . '/vendor', $this->root . '/app/code'], 'is_dir');
-        if ($roots === []) {
-            return [];
-        }
-
-        // Windows has no grep to ask, and leaving the check out there loses
-        // nothing yet: this one finds no name anywhere (rnscommerce/mftf-fast#33).
-        if (self::WINDOWS) {
-            return [];
-        }
-
-        $cmd = 'find ' . implode(' ', array_map('escapeshellarg', $roots))
-            . ' -path ' . escapeshellarg('*/Test/Mftf/' . $spec['dir'] . '/*')
-            . " -name '*.xml' -exec grep -Hho " . escapeshellarg('<' . $spec['declares'] . ' name="[^"]*"')
-            . ' {} + 2>/dev/null';
-
-        $names = [];
-        foreach (explode("\n", (string) shell_exec($cmd)) as $line) {
-            $cut = strpos($line, '/Test/Mftf/');
-            if ($cut === false || !preg_match('/name="([^"]*)"/', $line, $m)) {
-                continue;
-            }
-            // Under --force MFTF loads a disabled module's files too, so its
-            // declarations are exactly what a complete snapshot must contain.
-            if ($this->force || $this->moduleState()->directoryIsOn(substr($line, 0, $cut))) {
-                $names[$m[1]] = true;
-            }
-        }
-
-        return array_keys($names);
     }
 
     public function moduleState(): ModuleState
