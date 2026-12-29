@@ -358,7 +358,7 @@ final class Patch
         Closure::bind(function () use (&$order) {
             $list = $this->fileResolver->get($this->fileName, $this->defaultScope);
             foreach ($list as $content) {
-                $order[] = [$list->getFilename(), $content];
+                $order[] = [HandlerCache::spelled((string) $list->getFilename()), $content];
             }
         }, $reader, get_class($reader))();
         return $order;

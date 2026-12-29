@@ -327,7 +327,7 @@ final class HandlerCache
         $files = [];
         foreach ($this->lines[$type] as $line) {
             [$path, $rest] = explode("\t", $line, 2);
-            $files[$path] = $rest;
+            $files[self::spelled($path)] = $rest;
         }
         return $files;
     }
@@ -853,10 +853,22 @@ final class HandlerCache
         foreach (explode(',', (string) getenv('CUSTOM_MODULE_PATHS')) as $path) {
             $path = rtrim(trim($path), '/');
             if ($path !== '') {
-                $roots[] = [str_starts_with($path, '/') ? $path : $this->root . '/' . $path, 0];
+                $roots[] = [self::isAbsolute($path) ? $path : $this->root . '/' . $path, 0];
             }
         }
         return array_values(array_filter($roots, static fn(array $root): bool => is_dir($root[0])));
+    }
+
+    /** Whether a path starts at the root of a drive, a share or the file system. */
+    public static function isAbsolute(string $path): bool
+    {
+        return preg_match('~^(/|\\\\\\\\|[A-Za-z]:[/\\\\])~', $path) === 1;
+    }
+
+    /** A path as MFTF spells it, which on Windows is with a backslash throughout. */
+    public static function spelled(string $path): string
+    {
+        return self::WINDOWS ? str_replace('/', '\\', $path) : $path;
     }
 
     /**
