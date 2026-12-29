@@ -729,7 +729,9 @@ final class HandlerCache
             . '|mods=' . $this->enabledModules()
             . '|force=' . ($this->force ? '1' : '0')
             . (self::skipsSchema() ? '' : '|schema=checked')
-            . (self::readsModulesFromConfig() ? '' : '|from=instance');
+            . (self::readsModulesFromConfig() ? '' : '|from=instance')
+            // One kept before its files were spelled as MFTF spells them is built again.
+            . (self::WINDOWS ? '|paths=spelled' : '');
         // A suite's include and exclude groups are turned into test names when
         // it is parsed, so a test gaining or losing a group changes the suite.
         $buckets['suite'] = array_merge($buckets['suite'], $buckets['test']);
@@ -851,7 +853,7 @@ final class HandlerCache
     {
         $roots = [[$this->root . '/dev/tests/acceptance/tests/functional', 2]];
         foreach (explode(',', (string) getenv('CUSTOM_MODULE_PATHS')) as $path) {
-            $path = rtrim(trim($path), '/');
+            $path = rtrim(trim($path), self::WINDOWS ? '/\\' : '/');
             if ($path !== '') {
                 $roots[] = [self::isAbsolute($path) ? $path : $this->root . '/' . $path, 0];
             }
